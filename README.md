@@ -147,6 +147,24 @@ antigravity-persian-rtl/
 
 - تغییرات و توسعه این نسخه تحت لایسنس **[MIT + NO CLAUDE License (`MITNC-1.0`)](./LICENSE)** منتشر شده است (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`).
 - پایه اولیه پروژه بر اساس [Kolandone/antigravity-persian-rtl](https://github.com/Kolandone/antigravity-persian-rtl) (با حفظ کامل کپی‌رایت اصلی **MIT** در فایل [LICENSE](./LICENSE)) و با الهام از راهکارهای سازگاری در پروژه‌های جامعه‌ی فارسی‌زبان (`mmnaderi/antigravity-rtl` و `Foshati/rtl-agents`) تکمیل شده است.
+- فونت فارسی پیش‌فرض پروژه از فونت آزاد **[Vazirmatn](https://github.com/rastikerdar/vazirmatn)** استفاده می‌کند.
+
+---
+
+## به یاد صابر راستی‌کردار 🕯️
+
+این پروژه تقدیم به یاد و نام **صابر راستی‌کردار** (خالق فونت‌های آزاد و ماندگاری همچون وزیرمتن، شبنم، صمیم، ساحل و گندم) که تایپوگرافی فارسی را در وب و پلتفرم‌های دیجیتال زیبا کرد. روحش شاد و یادش گرامی.
+
+</div>
+
+<div dir="ltr">
+
+### In Memory of Saber Rastikerdar 🕯️
+
+This project is dedicated to the memory of **[Saber Rastikerdar](https://github.com/rastikerdar/)** (the creator of beautiful libre fonts like **[Vazirmatn](https://github.com/rastikerdar/vazirmatn)**, Shabnam, Samim, Sahel, and Gandom), who beautified Persian typography across the web and digital platforms. May he rest in peace.
+
+- **Vazirmatn Font:** https://github.com/rastikerdar/vazirmatn
+- **Saber Rastikerdar on GitHub:** https://github.com/rastikerdar/
 
 </div>
 
