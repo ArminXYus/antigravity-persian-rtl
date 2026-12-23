@@ -97,6 +97,8 @@
     return '([{\'"`«=:،؛!؟'.includes(ch);
   }
 
+  const ALERT_TITLE_RE = /^(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)$/i;
+
   /**
    * Determines block direction ('rtl' | 'ltr' | null) for prose content.
    */
@@ -106,6 +108,7 @@
     const inChatContainer = Boolean(o.inChatContainer);
     const inPersianContext = Boolean(o.inPersianContext);
     const isThinking = Boolean(o.isThinking);
+    const isAlertTitle = Boolean(o.isAlertTitle);
 
     const cleaned = stripBidiIsolates(String(text || ''))
       .replace(ZERO_WIDTH_RE, '')
@@ -128,6 +131,9 @@
     if (persian) return 'rtl';
     if (cleaned.length === 0) {
       return inPersianContext ? 'rtl' : null;
+    }
+    if (inPersianContext && (isAlertTitle || ALERT_TITLE_RE.test(cleaned))) {
+      return 'rtl';
     }
     if (inPersianContext && !LATIN_RE.test(cleaned)) {
       return 'rtl';
@@ -571,12 +577,18 @@
       }
 
       [data-ag-dir="rtl"],
-      [data-ag-dir="rtl"] *:not(.codicon):not([class*="codicon-"]):not(.google-symbols):not(.material-symbols-outlined):not(.material-symbols-rounded):not(.material-icons):not(pre):not(code):not(kbd):not(samp):not(var):not(.monaco-editor):not(.monaco-editor *):not(.xterm):not(.xterm *):not(.katex):not(.katex *):not(.mermaid):not(.mermaid *),
+      [data-ag-dir="rtl"] *:not(.codicon):not([class*="codicon-"]):not(.google-symbols):not(.material-symbols-outlined):not(.material-symbols-rounded):not(.material-icons):not(pre):not(code):not(kbd):not(samp):not(var):not(.monaco-editor):not(.monaco-editor *):not(.xterm):not(.xterm *):not(.katex):not(.katex *):not(mjx-container):not(mjx-container *):not(math):not(math *):not(.mermaid):not(.mermaid *),
       .prose, .markdown-body, .rendered-markdown, .leading-relaxed,
       [data-testid="conversation-view"], [data-testid="chat-message"],
-      [data-testid="user-input-step"], [contenteditable="true"],
+      [data-testid="user-input-step"], [data-testid="user-message-bubble"], [contenteditable="true"],
       textarea[data-testid="ask-question-writein"], label[for^="ask-opt-"] {
         font-family: ${fontStack} !important;
+      }
+
+      /* Apply Persian font to any UI element containing Persian text (unicode-range restricts to Persian glyphs only) */
+      [data-ag-fa="1"]:not(.codicon):not([class*="codicon-"]):not(.google-symbols):not(.material-symbols-outlined):not(.material-symbols-rounded):not(.material-icons):not(pre):not(code):not(kbd):not(samp):not(var):not(.monaco-editor):not(.monaco-editor *):not(.xterm):not(.xterm *):not(.katex):not(.katex *):not(mjx-container):not(mjx-container *):not(math):not(math *):not(.mermaid):not(.mermaid *),
+      [data-ag-fa="1"]::placeholder {
+        font-family: ${faStack}, var(--ag-orig-font, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji" !important;
       }
 
       ${fontSizeRule}
@@ -592,6 +604,43 @@
         direction: ltr !important;
         text-align: left !important;
         unicode-bidi: isolate !important;
+      }
+
+      /* Align RTL user message bubbles and their timestamp/action rows to the right edge */
+      [data-testid="user-input-step"][data-ag-dir="rtl"],
+      [data-testid="user-message-bubble"][data-ag-dir="rtl"],
+      [data-ag-bubble-rtl="1"] {
+        direction: rtl !important;
+        text-align: right !important;
+        margin-left: auto !important;
+        margin-right: 0 !important;
+      }
+
+      [data-ag-user-wrap="col"] {
+        direction: rtl !important;
+        align-items: flex-start !important;
+      }
+
+      [data-ag-user-wrap="row"] {
+        direction: rtl !important;
+        justify-content: flex-start !important;
+      }
+
+      [data-ag-user-wrap="grid"] {
+        direction: rtl !important;
+        justify-items: start !important;
+      }
+
+      [data-ag-user-wrap="block"] {
+        direction: rtl !important;
+        text-align: right !important;
+      }
+
+      [data-ag-user-actions="1"] {
+        direction: rtl !important;
+        justify-content: flex-start !important;
+        margin-left: auto !important;
+        margin-right: 0 !important;
       }
 
       /* Readable line-height for Persian prose without distorting headings/buttons */
@@ -622,8 +671,8 @@
       }
 
       /* Strict LTR protection for code blocks, Monaco, terminals, math, and diagrams */
-      pre,
-      pre code,
+      pre:not([data-ag-dir="rtl"]),
+      pre:not([data-ag-dir="rtl"]) code,
       .monaco-editor,
       .monaco-diff-editor,
       .part.terminal,
@@ -632,27 +681,89 @@
       .xterm,
       .katex,
       .katex-display,
+      mjx-container,
+      math,
+      .math,
+      .math-inline,
+      .math-block,
       .mermaid {
         direction: ltr !important;
         text-align: left !important;
         unicode-bidi: isolate !important;
       }
 
-      pre *,
+      pre:not([data-ag-dir="rtl"]) *,
       .monaco-editor *,
       .monaco-diff-editor *,
       .xterm *,
       .katex *,
+      mjx-container *,
+      math *,
       .mermaid * {
         direction: ltr !important;
         unicode-bidi: normal !important;
+      }
+
+      /* Prevent wide KaTeX/Math equations from overflowing or clipping */
+      .katex:not(.katex-display *),
+      .math-inline,
+      math {
+        text-align: left !important;
+      }
+      .katex:not(.katex-display *) {
+        display: inline-block !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        vertical-align: middle !important;
+      }
+      .katex-display,
+      .math-block,
+      mjx-container[display="true"] {
+        display: block !important;
+        text-align: center !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        box-sizing: border-box !important;
+        padding: 4px 0 !important;
+      }
+      .katex-display > .katex {
+        display: inline-block !important;
+        text-align: initial !important;
+        max-width: none !important;
+      }
+      .katex-display::-webkit-scrollbar,
+      .katex::-webkit-scrollbar,
+      .math-block::-webkit-scrollbar,
+      mjx-container::-webkit-scrollbar {
+        height: 6px !important;
+      }
+      .katex-display::-webkit-scrollbar-thumb,
+      .katex::-webkit-scrollbar-thumb,
+      .math-block::-webkit-scrollbar-thumb,
+      mjx-container::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.25) !important;
+        border-radius: 3px !important;
+      }
+
+      /* RTL support for markdown/plaintext code blocks & rendered previews with Persian content */
+      pre[data-ag-dir="rtl"],
+      pre[data-ag-dir="rtl"] .code-block,
+      pre[data-ag-dir="rtl"] .code-line,
+      pre[data-ag-dir="rtl"] .line-content,
+      pre[data-ag-dir="rtl"] code,
+      [data-testid="markdown-code-block-preview"][data-ag-dir="rtl"] {
+        direction: rtl !important;
+        text-align: right !important;
+        unicode-bidi: isolate !important;
       }
 
       pre, code, kbd, samp, var {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
       }
 
-      /* RTL lists, nested lists, blockquotes, and tables */
+      /* RTL lists, nested lists, task lists, blockquotes, and tables */
       [data-ag-dir="rtl"] ul,
       [data-ag-dir="rtl"] ol,
       ul[data-ag-dir="rtl"],
@@ -663,8 +774,17 @@
         padding-right: 1.5em !important;
       }
 
+      [data-ag-dir="rtl"] ul.contains-task-list,
+      [data-ag-dir="rtl"] ol.contains-task-list,
+      ul.contains-task-list[data-ag-dir="rtl"],
+      ol.contains-task-list[data-ag-dir="rtl"] {
+        padding-right: 0 !important;
+      }
+
       [data-ag-dir="rtl"] blockquote,
-      blockquote[data-ag-dir="rtl"] {
+      blockquote[data-ag-dir="rtl"],
+      [data-ag-dir="rtl"] .markdown-alert,
+      .markdown-alert[data-ag-dir="rtl"] {
         direction: rtl !important;
         text-align: right !important;
         border-left: none !important;
@@ -673,27 +793,115 @@
         padding-right: 1em !important;
       }
 
-      [data-ag-dir="rtl"] table,
-      table[data-ag-dir="rtl"] {
+      [data-ag-dir="rtl"] .markdown-alert-title,
+      .markdown-alert[data-ag-dir="rtl"] .markdown-alert-title,
+      blockquote[data-ag-dir="rtl"] [data-ag-dir="rtl"] {
         direction: rtl !important;
+        text-align: right !important;
+        justify-content: flex-start !important;
+      }
+
+      /* Antigravity .md-table-host / .md-table-bleed RTL column alignment fix */
+      .md-table-host:has(table[data-ag-dir="rtl"]),
+      [data-ag-dir="rtl"] .md-table-host,
+      .md-table-bleed:has(table[data-ag-dir="rtl"]) .md-table-host[data-width-mode='column'],
+      .md-table-bleed:has(table[data-ag-dir="rtl"]) .md-table-host[data-width-mode='full'],
+      [data-ag-dir="rtl"] .md-table-bleed .md-table-host[data-width-mode='column'],
+      [data-ag-dir="rtl"] .md-table-bleed .md-table-host[data-width-mode='full'],
+      .md-table-bleed .md-table-host[data-ag-table-wrap="1"] {
+        direction: rtl !important;
+        text-align: right !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        margin-inline-start: 0 !important;
+        margin-inline-end: 0 !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        inset: auto !important;
+        left: auto !important;
+        right: auto !important;
+        transform: none !important;
+        overflow-x: auto !important;
+        box-sizing: border-box !important;
+      }
+
+      [data-ag-table-wrap="1"] {
+        direction: rtl !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        margin-inline-start: 0 !important;
+        margin-inline-end: 0 !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        inset: auto !important;
+        left: auto !important;
+        right: auto !important;
+        transform: none !important;
+        float: none !important;
+        overflow-x: auto !important;
+        box-sizing: border-box !important;
+      }
+
+      [data-ag-dir="rtl"] table,
+      table[data-ag-dir="rtl"],
+      .md-table-host table[data-ag-dir="rtl"],
+      [data-ag-dir="rtl"] .md-table-host table {
+        direction: rtl !important;
+        text-align: right !important;
+        unicode-bidi: isolate !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin-inline-start: 0 !important;
+        margin-inline-end: 0 !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        inset: auto !important;
+        left: auto !important;
+        right: auto !important;
+        transform: none !important;
+        float: none !important;
+        table-layout: auto !important;
+      }
+
+      [data-ag-table-wrap="1"] > table,
+      [data-ag-table-wrap="1"] table {
+        max-width: none !important;
+        min-width: 100% !important;
+        width: 100% !important;
       }
 
       [data-ag-dir="rtl"] th,
       [data-ag-dir="rtl"] td,
       th[data-ag-dir="rtl"],
-      td[data-ag-dir="rtl"] {
+      td[data-ag-dir="rtl"],
+      .md-table-host table[data-ag-dir="rtl"] th,
+      .md-table-host table[data-ag-dir="rtl"] td,
+      [data-ag-table-wrap="1"] th,
+      [data-ag-table-wrap="1"] td {
         text-align: right !important;
         font-variant-numeric: tabular-nums;
+        overflow-wrap: break-word;
       }
 
-      /* Lexical editor stability: never isolate individual text spans; isolate @mention pills */
+      /* Smart auto-direction for sidebar items & truncated titles (handled via data-ag-dir) */
+      [role="navigation"][aria-label="Sidebar"] [data-ag-dir="rtl"],
+      .truncate[data-ag-dir="rtl"] {
+        text-align: start !important;
+      }
+
+      /* Lexical editor stability: never isolate individual text spans; isolate @mention & file pills */
       [contenteditable="true"] [data-lexical-text="true"] {
         unicode-bidi: normal !important;
       }
 
-      [contenteditable="true"] [contenteditable="false"] {
+      [contenteditable="true"] [contenteditable="false"],
+      [contenteditable="true"] [data-lexical-decorator="true"] {
         direction: ltr !important;
+        text-align: left !important;
         unicode-bidi: isolate !important;
+        display: inline-flex !important;
       }
 
       /* Protect icon fonts */
@@ -747,6 +955,8 @@
     const STYLE_ID = 'ag-persian-rtl-style';
     const PANEL_ID = 'ag-persian-rtl-panel';
     const TRIGGER_ID = 'ag-persian-rtl-trigger';
+    const SETTINGS_BTN_ID = 'ag-persian-rtl-settings-btn';
+    const MENU_ITEM_ID = 'ag-persian-rtl-menu-item';
     const STORAGE_KEY = 'ag-persian-rtl-config';
 
     const SKIP_ANCESTOR_SELECTOR = [
@@ -775,6 +985,8 @@
       '.explorer-viewlet',
       `#${PANEL_ID}`,
       `#${TRIGGER_ID}`,
+      `#${SETTINGS_BTN_ID}`,
+      `#${MENU_ITEM_ID}`,
     ].join(', ');
 
     const CHAT_CONTAINER_SELECTOR = [
@@ -782,9 +994,12 @@
       '.markdown-body',
       '.rendered-markdown',
       '.leading-relaxed',
+      '.md-divider-spacing',
       '[data-testid="conversation-view"]',
       '[data-testid="chat-message"]',
       '[data-testid="user-input-step"]',
+      '[data-testid="user-message-bubble"]',
+      '.user-message-text',
       '[role="radiogroup"]',
       'label[for^="ask-opt-"]',
       '[contenteditable="true"]',
@@ -824,10 +1039,18 @@
       '.rendered-markdown h3',
       '.rendered-markdown blockquote',
       '.leading-relaxed',
-      '.leading-relaxed > *',
-      '[data-testid="chat-message"] > *',
+      '.leading-relaxed > *:not(.md-table-host)',
+      '[data-testid="chat-message"] > *:not(.md-table-host)',
       '[data-testid="user-input-step"]',
-      '[data-testid="user-input-step"] > *',
+      '[data-testid="user-input-step"] > *:not(.md-table-host)',
+      '[data-testid="user-input-step"] .whitespace-pre-wrap',
+      '[data-testid="user-message-bubble"]',
+      '[data-testid="user-message-bubble"] > *',
+      '[data-testid="user-message-bubble"] .whitespace-pre-wrap',
+      '.user-message-text',
+      '.whitespace-pre-wrap',
+      '[role="navigation"][aria-label="Sidebar"] .truncate',
+      '.truncate',
       '[data-testid="conversation-view"] p',
       '[data-testid="conversation-view"] li',
       '[data-testid="conversation-view"] h1',
@@ -861,7 +1084,37 @@
 
     const writtenTextNodes = new WeakMap(); // Text -> last value written by us
     const originalTextNodes = new WeakMap(); // Text -> clean original before isolate
+    const origFontMap = new WeakMap(); // Element -> original computed font-family
     const trackedDocuments = new WeakSet();
+
+    const FONT_SKIP_SELECTOR = [
+      'pre',
+      'code',
+      'kbd',
+      'samp',
+      'var',
+      'script',
+      'style',
+      'noscript',
+      'svg',
+      'canvas',
+      '.monaco-editor',
+      '.monaco-diff-editor',
+      '.part.terminal',
+      '.terminal',
+      '.terminal-wrapper',
+      '.xterm',
+      '.katex',
+      '.katex-display',
+      '.mermaid',
+      '.codicon',
+      '[class*="codicon-"]',
+      '.google-symbols',
+      '.material-symbols-outlined',
+      '.material-symbols-rounded',
+      '.material-icons',
+      `#${PANEL_ID}`,
+    ].join(', ');
 
     function getAccessibleDocuments() {
       const docs = [document];
@@ -895,7 +1148,7 @@
           acceptNode(node) {
             const p = node.parentElement;
             if (!p) return NodeFilter.FILTER_REJECT;
-            if (p.closest('code, pre, kbd, samp, var, .katex, .mermaid, svg')) {
+            if (p.closest('code, pre, kbd, samp, var, style, script, noscript, template, .katex, .mermaid, svg')) {
               return NodeFilter.FILTER_REJECT;
             }
             return NodeFilter.FILTER_ACCEPT;
@@ -942,6 +1195,22 @@
       doc.querySelectorAll('[data-ag-bidi]').forEach((el) => {
         el.removeAttribute('data-ag-bidi');
       });
+      doc.querySelectorAll('[data-ag-fa]').forEach((el) => {
+        el.removeAttribute('data-ag-fa');
+        el.style?.removeProperty('--ag-orig-font');
+      });
+      doc.querySelectorAll('[data-ag-bubble-rtl]').forEach((el) => {
+        el.removeAttribute('data-ag-bubble-rtl');
+      });
+      doc.querySelectorAll('[data-ag-user-wrap]').forEach((el) => {
+        el.removeAttribute('data-ag-user-wrap');
+      });
+      doc.querySelectorAll('[data-ag-user-actions]').forEach((el) => {
+        el.removeAttribute('data-ag-user-actions');
+      });
+      doc.querySelectorAll('[data-ag-table-wrap]').forEach((el) => {
+        el.removeAttribute('data-ag-table-wrap');
+      });
       if (!doc.body) return;
       const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
       let node;
@@ -959,6 +1228,68 @@
       }
     }
 
+    function updatePersianFontsInDoc(doc) {
+      if (!doc || !doc.body || !state.enabled) return;
+
+      const faElements = new Set();
+      const walker = doc.createTreeWalker(
+        doc.body,
+        NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+        {
+          acceptNode(node) {
+            if (node.nodeType === 1) {
+              return node.matches(FONT_SKIP_SELECTOR)
+                ? NodeFilter.FILTER_REJECT
+                : NodeFilter.FILTER_SKIP;
+            }
+            if (node.nodeValue && PERSIAN_LETTER_RE.test(node.nodeValue)) {
+              return NodeFilter.FILTER_ACCEPT;
+            }
+            return NodeFilter.FILTER_SKIP;
+          },
+        }
+      );
+
+      let textNode;
+      while ((textNode = walker.nextNode())) {
+        const parent = textNode.parentElement;
+        if (parent && !parent.closest(FONT_SKIP_SELECTOR)) {
+          faElements.add(parent);
+          if (parent.tagName === 'OPTION' && parent.parentElement?.tagName === 'SELECT') {
+            faElements.add(parent.parentElement);
+          }
+        }
+      }
+
+      doc.querySelectorAll('input, textarea').forEach((el) => {
+        if (el.closest(FONT_SKIP_SELECTOR)) return;
+        if (hasPersian(el.value || '') || hasPersian(el.placeholder || '')) {
+          faElements.add(el);
+        }
+      });
+
+      doc.querySelectorAll('[data-ag-fa="1"]').forEach((el) => {
+        if (!faElements.has(el)) {
+          el.removeAttribute('data-ag-fa');
+          el.style?.removeProperty('--ag-orig-font');
+        }
+      });
+
+      const view = doc.defaultView || window;
+      for (const el of faElements) {
+        if (!origFontMap.has(el) && !el.hasAttribute('data-ag-fa')) {
+          try {
+            const computedFont = view.getComputedStyle(el)?.fontFamily || '';
+            if (computedFont && !/AgPersianFont/i.test(computedFont)) {
+              origFontMap.set(el, computedFont);
+              el.style.setProperty('--ag-orig-font', computedFont);
+            }
+          } catch (_) {}
+        }
+        setAttr(el, 'data-ag-fa', '1');
+      }
+    }
+
     function updateDirectionsInDoc(doc) {
       if (!doc || !doc.body) return;
       if (!state.enabled) {
@@ -968,7 +1299,7 @@
 
       const candidates = doc.querySelectorAll(PROSE_BLOCKS_SELECTOR);
       for (const el of candidates) {
-        if (el.closest(SKIP_ANCESTOR_SELECTOR)) {
+        if (el.closest(SKIP_ANCESTOR_SELECTOR) || el.closest('.md-table-host')) {
           setAttr(el, 'data-ag-dir', null);
           continue;
         }
@@ -982,14 +1313,73 @@
         const inPersianContext = Boolean(parentRtl);
 
         const proseText = extractProseText(el);
+        const alertBox = el.closest('blockquote, .markdown-alert, [class*="markdown-alert"]');
+        const isAlertTitle =
+          Boolean(alertBox) &&
+          (el.matches('.markdown-alert-title, [class*="alert-title"]') ||
+            ALERT_TITLE_RE.test(proseText.trim())) &&
+          hasPersian(extractProseText(alertBox));
         const dir = detectBlockDir(proseText, {
           mode: state.mode,
           inChatContainer: inChat,
-          inPersianContext,
+          inPersianContext: inPersianContext || isAlertTitle,
           isThinking,
+          isAlertTitle,
         });
         setAttr(el, 'data-ag-dir', dir);
       }
+
+      // Ensure alert title bars inside Persian blockquotes/alerts align to the right
+      doc.querySelectorAll('.markdown-alert, [class*="markdown-alert"]').forEach((alertEl) => {
+        if (alertEl.closest(SKIP_ANCESTOR_SELECTOR)) return;
+        if (hasPersian(extractProseText(alertEl))) {
+          setAttr(alertEl, 'data-ag-dir', 'rtl');
+          alertEl.querySelectorAll('.markdown-alert-title, [class*="alert-title"]').forEach((t) => {
+            setAttr(t, 'data-ag-dir', 'rtl');
+          });
+        }
+      });
+
+      // Preserve .md-table-host LTR geometry while setting direction directly on <table>
+      doc.querySelectorAll('.md-table-host table, .md-table-frame table, table').forEach((table) => {
+        if (table.closest('.monaco-editor, .monaco-diff-editor, .xterm, .part.terminal, #ag-persian-rtl-panel')) {
+          return;
+        }
+        const dir = detectBlockDir(extractProseText(table), {
+          mode: state.mode,
+          inChatContainer: true,
+        });
+        setAttr(table, 'data-ag-dir', dir);
+      });
+
+      // Smart RTL for markdown/plaintext <pre> blocks and markdown code block previews
+      doc.querySelectorAll('[data-markdown-root] pre, .prose pre, .markdown-body pre, [data-testid="chat-message"] pre, [data-testid="conversation-view"] pre').forEach((pre) => {
+        if (pre.closest('.monaco-editor, .xterm, #ag-persian-rtl-panel')) return;
+        const langEl = pre.querySelector('.font-sans, [class*="text-muted-foreground"], [data-language], code[class*="language-"]');
+        let lang = '';
+        if (langEl) {
+          if (langEl.getAttribute('data-language')) {
+            lang = langEl.getAttribute('data-language');
+          } else if (typeof langEl.className === 'string' && langEl.className.includes('language-')) {
+            const m = langEl.className.match(/language-([a-z0-9_-]+)/i);
+            if (m) lang = m[1];
+          } else {
+            lang = (langEl.textContent || '').trim();
+          }
+        }
+        lang = (lang || '').toLowerCase();
+        const isTextOrMd = !lang || ['markdown', 'md', 'text', 'txt', 'plaintext'].includes(lang);
+        const previewEl = pre.querySelector('[data-testid="markdown-code-block-preview"]');
+        const contentEl = previewEl || pre.querySelector('.code-block, code') || pre;
+        const txt = stripBidiIsolates(contentEl.textContent || '').replace(ZERO_WIDTH_RE, '').trim();
+        if (isTextOrMd && hasPersian(txt)) {
+          setAttr(pre, 'data-ag-dir', 'rtl');
+          if (previewEl) setAttr(previewEl, 'data-ag-dir', 'rtl');
+        } else {
+          if (pre.getAttribute('data-ag-dir') === 'rtl') setAttr(pre, 'data-ag-dir', null);
+          if (previewEl && previewEl.getAttribute('data-ag-dir') === 'rtl') setAttr(previewEl, 'data-ag-dir', null);
+        }
+      });
 
       // Isolate pure-LTR links (URLs, filenames) inside RTL containers
       doc.querySelectorAll('[data-ag-dir="rtl"] a').forEach((link) => {
@@ -1001,6 +1391,267 @@
           setAttr(link, 'data-ag-bidi', null);
         }
       });
+    }
+
+    function alignUserBubblesInDoc(doc) {
+      if (!doc || !doc.body || !state.enabled) return;
+      const view = doc.defaultView || window;
+
+      const bubbleEls = new Set();
+      const wrapCols = new Set();
+      const wrapRows = new Set();
+      const wrapGrids = new Set();
+      const wrapBlocks = new Set();
+      const actionEls = new Set();
+
+      const hasOtherTurnProseSibling = (parent, selfEl) => {
+        for (const ch of parent.children) {
+          if (ch === selfEl) continue;
+          if (ch.matches('.prose, .markdown-body, pre') || ch.querySelector('.prose, .markdown-body, pre')) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const isCompactActionRow = (el) => {
+        if (!el || el.nodeType !== 1) return false;
+        if (el.querySelector('.prose, .markdown-body, pre, [contenteditable="true"]')) return false;
+        const r = el.getBoundingClientRect();
+        if (r.height <= 0 || r.height > 48) return false;
+        const hasActions = Boolean(el.querySelector('button, svg'));
+        const txt = (el.textContent || '').trim();
+        return hasActions || /\bago\b|\d+[smhd]\b/i.test(txt);
+      };
+
+      const markTurnAlignment = (bubbleBox) => {
+        if (!bubbleBox || !bubbleBox.parentElement) return;
+        // Walk up through any equal-width single-turn wrappers to find the outermost
+        // narrowed wrapper whose parent is wider (handles w-fit / max-w-* multi-div stacks).
+        let cur = bubbleBox;
+        let topNarrow = bubbleBox;
+        for (let step = 0; step < 6; step++) {
+          const p = cur.parentElement;
+          if (!p || p === doc.body) break;
+          if (p.matches('[data-testid="conversation-view"], main, [role="log"], nav, aside')) break;
+          if (p.children.length > 8 || hasOtherTurnProseSibling(p, cur)) break;
+          const gp = p.parentElement;
+          if (!gp) break;
+          const pRect = p.getBoundingClientRect();
+          const gpRect = gp.getBoundingClientRect();
+          if (pRect.width > 0 && gpRect.width - pRect.width >= 24) {
+            topNarrow = p;
+          }
+          cur = p;
+        }
+        const box = topNarrow;
+        bubbleEls.add(box);
+
+        // Also catch a full-width action row sibling right below the bubble inside the same wrapper
+        if (isCompactActionRow(bubbleBox.nextElementSibling)) {
+          actionEls.add(bubbleBox.nextElementSibling);
+        }
+        if (isCompactActionRow(box.nextElementSibling)) {
+          actionEls.add(box.nextElementSibling);
+        }
+
+        const parent = box.parentElement;
+        if (
+          parent &&
+          parent !== doc.body &&
+          !parent.matches('[data-testid="conversation-view"], main, [role="log"]') &&
+          parent.children.length <= 8 &&
+          !hasOtherTurnProseSibling(parent, box)
+        ) {
+          const pStyle = view.getComputedStyle(parent);
+          if (pStyle.display === 'flex' || pStyle.display === 'inline-flex') {
+            if (pStyle.flexDirection.startsWith('column')) wrapCols.add(parent);
+            else wrapRows.add(parent);
+          } else if (pStyle.display === 'grid' || pStyle.display === 'inline-grid') {
+            wrapGrids.add(parent);
+          } else {
+            wrapBlocks.add(parent);
+          }
+          if (isCompactActionRow(parent.nextElementSibling)) {
+            actionEls.add(parent.nextElementSibling);
+          }
+        }
+      };
+
+      const findInnerRoundedBubble = (rootEl) => {
+        const divs = rootEl.querySelectorAll('div');
+        const rootWidth = rootEl.getBoundingClientRect().width;
+        for (const d of divs) {
+          if (d.closest(SKIP_ANCESTOR_SELECTOR)) continue;
+          const st = view.getComputedStyle(d);
+          const hasRadius = parseFloat(st.borderTopLeftRadius || '0') >= 6;
+          const hasBg =
+            st.backgroundColor &&
+            st.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+            st.backgroundColor !== 'transparent';
+          const hasBorder =
+            parseFloat(st.borderTopWidth || '0') > 0 &&
+            st.borderTopColor !== 'rgba(0, 0, 0, 0)';
+          if (hasRadius && (hasBg || hasBorder)) {
+            const r = d.getBoundingClientRect();
+            if (r.width >= 36 && r.height >= 20 && (rootWidth - r.width >= 24 || d.parentElement)) {
+              return d;
+            }
+          }
+        }
+        return null;
+      };
+
+      doc
+        .querySelectorAll('[data-testid="user-input-step"], [data-testid="user-message-bubble"], .user-message-text')
+        .forEach((step) => {
+          if (step.closest(SKIP_ANCESTOR_SELECTOR)) return;
+          const dir = detectBlockDir(extractProseText(step), {
+            mode: state.mode,
+            inChatContainer: true,
+          });
+          if (dir === 'rtl') {
+            const innerBubble = findInnerRoundedBubble(step);
+            markTurnAlignment(innerBubble || step);
+          }
+        });
+
+      const chatRoots = new Set(
+        doc.querySelectorAll('[data-testid="conversation-view"]')
+      );
+      doc
+        .querySelectorAll(
+          '.prose, .leading-relaxed, .whitespace-pre-wrap, [data-testid="chat-message"], [data-testid="user-input-step"], [data-testid="user-message-bubble"]'
+        )
+        .forEach((el) => {
+          const scrollParent = el.closest('[style*="overflow"], [class*="overflow"], main');
+          if (scrollParent && !scrollParent.closest('nav, aside, [role="dialog"], [role="menu"]')) {
+            chatRoots.add(scrollParent);
+          }
+        });
+      if (chatRoots.size === 0 && doc.body) {
+        chatRoots.add(doc.body);
+      }
+
+      const seenCandidates = new Set();
+      for (const root of chatRoots) {
+        const candidates = root.querySelectorAll('[data-ag-dir="rtl"], [data-ag-fa="1"]');
+        for (const el of candidates) {
+          if (seenCandidates.has(el)) continue;
+          seenCandidates.add(el);
+          if (
+            el.closest(
+              `${SKIP_ANCESTOR_SELECTOR}, [contenteditable="true"], [role="dialog"], [role="menu"], nav, aside, button, a, table`
+            )
+          ) {
+            continue;
+          }
+          let cur = el;
+          for (let depth = 0; depth < 7 && cur && cur !== root && cur !== doc.body; depth++) {
+            if (cur.matches('button, a, pre, code, [data-testid="conversation-view"], main')) {
+              break;
+            }
+            if (cur.parentElement?.closest('.prose, .markdown-body')) {
+              cur = cur.parentElement;
+              continue;
+            }
+            const st = view.getComputedStyle(cur);
+            const hasRadius = parseFloat(st.borderTopLeftRadius || '0') >= 6;
+            const hasBg =
+              st.backgroundColor &&
+              st.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+              st.backgroundColor !== 'transparent';
+            const hasBorder =
+              parseFloat(st.borderTopWidth || '0') > 0 &&
+              st.borderTopColor !== 'rgba(0, 0, 0, 0)';
+
+            if (hasRadius && (hasBg || hasBorder) && cur.parentElement) {
+              const r = cur.getBoundingClientRect();
+              const pr = cur.parentElement.getBoundingClientRect();
+              const gpr = cur.parentElement.parentElement?.getBoundingClientRect();
+              const ggpr = cur.parentElement.parentElement?.parentElement?.getBoundingClientRect();
+              const isShrunk =
+                pr.width - r.width >= 24 ||
+                (gpr && gpr.width - r.width >= 24) ||
+                (ggpr && ggpr.width - r.width >= 24);
+
+              if (r.width >= 36 && r.height >= 20 && r.height <= 600 && isShrunk) {
+                const dir = detectBlockDir(extractProseText(cur), {
+                  mode: state.mode,
+                  inChatContainer: true,
+                });
+                if (dir === 'rtl') {
+                  markTurnAlignment(cur);
+                  break;
+                }
+              }
+            }
+            cur = cur.parentElement;
+          }
+        }
+      }
+
+      doc.querySelectorAll('[data-ag-bubble-rtl="1"]').forEach((el) => {
+        if (!bubbleEls.has(el)) el.removeAttribute('data-ag-bubble-rtl');
+      });
+      doc.querySelectorAll('[data-ag-user-wrap]').forEach((el) => {
+        if (
+          !wrapCols.has(el) &&
+          !wrapRows.has(el) &&
+          !wrapGrids.has(el) &&
+          !wrapBlocks.has(el)
+        ) {
+          el.removeAttribute('data-ag-user-wrap');
+        }
+      });
+      doc.querySelectorAll('[data-ag-user-actions="1"]').forEach((el) => {
+        if (!actionEls.has(el)) el.removeAttribute('data-ag-user-actions');
+      });
+
+      for (const el of bubbleEls) setAttr(el, 'data-ag-bubble-rtl', '1');
+      for (const el of wrapCols) setAttr(el, 'data-ag-user-wrap', 'col');
+      for (const el of wrapRows) setAttr(el, 'data-ag-user-wrap', 'row');
+      for (const el of wrapGrids) setAttr(el, 'data-ag-user-wrap', 'grid');
+      for (const el of wrapBlocks) setAttr(el, 'data-ag-user-wrap', 'block');
+      for (const el of actionEls) setAttr(el, 'data-ag-user-actions', '1');
+    }
+
+    function fixRtlTablesInDoc(doc) {
+      if (!doc || !doc.body || !state.enabled) return;
+      const wraps = new Set();
+      const PROSE_STOP_RE =
+        '.prose, .markdown-body, .rendered-markdown, .leading-relaxed, [data-testid="conversation-view"], [data-testid="chat-message"], [data-testid="user-input-step"], main, [role="dialog"], nav, aside';
+
+      doc.querySelectorAll('table').forEach((table) => {
+        if (table.closest(SKIP_ANCESTOR_SELECTOR)) return;
+        const isRtlTable =
+          table.getAttribute('data-ag-dir') === 'rtl' ||
+          Boolean(table.closest('[data-ag-dir="rtl"]')) ||
+          hasPersian(table.textContent || '');
+        if (!isRtlTable) return;
+
+        let cur = table;
+        for (let depth = 0; depth < 4; depth++) {
+          const p = cur.parentElement;
+          if (!p || p === doc.body || p.matches(PROSE_STOP_RE)) break;
+          let hasProseSibling = false;
+          for (const ch of p.children) {
+            if (ch === cur) continue;
+            if (ch.matches('p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, table')) {
+              hasProseSibling = true;
+              break;
+            }
+          }
+          if (hasProseSibling || p.children.length > 3) break;
+          wraps.add(p);
+          cur = p;
+        }
+      });
+
+      doc.querySelectorAll('[data-ag-table-wrap="1"]').forEach((el) => {
+        if (!wraps.has(el)) el.removeAttribute('data-ag-table-wrap');
+      });
+      for (const el of wraps) setAttr(el, 'data-ag-table-wrap', '1');
     }
 
     function isolateBidiInDoc(doc) {
@@ -1065,6 +1716,7 @@
 
     let dirRaf = 0;
     let bidiTimer = null;
+    let uiTimer = null;
 
     function scheduleDirections() {
       if (dirRaf) return;
@@ -1073,6 +1725,9 @@
         for (const doc of getAccessibleDocuments()) {
           applyStyleToDoc(doc);
           updateDirectionsInDoc(doc);
+          updatePersianFontsInDoc(doc);
+          fixRtlTablesInDoc(doc);
+          alignUserBubblesInDoc(doc);
         }
       });
     }
@@ -1087,11 +1742,22 @@
       }, 160);
     }
 
+    function scheduleUiSync(delayMs = 100) {
+      if (uiTimer) clearTimeout(uiTimer);
+      uiTimer = setTimeout(() => {
+        uiTimer = null;
+        refreshTriggerUI();
+      }, delayMs);
+    }
+
     function runFullSync() {
       for (const doc of getAccessibleDocuments()) {
         attachDocObservers(doc);
         applyStyleToDoc(doc);
         updateDirectionsInDoc(doc);
+        updatePersianFontsInDoc(doc);
+        fixRtlTablesInDoc(doc);
+        alignUserBubblesInDoc(doc);
         isolateBidiInDoc(doc);
       }
       refreshTriggerUI();
@@ -1110,7 +1776,15 @@
     function isOurMutation(mutation) {
       if (mutation.type === 'attributes') {
         const attr = mutation.attributeName;
-        return attr === 'data-ag-dir' || attr === 'data-ag-bidi';
+        return (
+          attr === 'data-ag-dir' ||
+          attr === 'data-ag-bidi' ||
+          attr === 'data-ag-fa' ||
+          attr === 'data-ag-bubble-rtl' ||
+          attr === 'data-ag-user-wrap' ||
+          attr === 'data-ag-user-actions' ||
+          attr === 'data-ag-table-wrap'
+        );
       }
       if (mutation.type === 'characterData') {
         return writtenTextNodes.get(mutation.target) === mutation.target.nodeValue;
@@ -1163,24 +1837,47 @@
         { capture: true }
       );
 
-      doc.addEventListener('keydown', (e) => {
-        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyR') {
-          e.preventDefault();
-          state.enabled = !state.enabled;
-          saveConfig();
-          runFullSync();
-        } else if (e.key === 'Escape') {
-          const panel = document.getElementById(PANEL_ID);
-          if (panel && panel.style.display === 'block') {
-            panel.style.display = 'none';
+      doc.addEventListener(
+        'keydown',
+        (e) => {
+          if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyR') {
+            e.preventDefault();
+            state.enabled = !state.enabled;
+            saveConfig();
+            runFullSync();
+          } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP') {
+            e.preventDefault();
+            togglePanel();
+          } else if (e.key === 'Escape') {
+            const panel = document.getElementById(PANEL_ID);
+            if (panel && panel.style.display === 'block') {
+              panel.style.display = 'none';
+              e.preventDefault();
+              e.stopPropagation();
+            }
           }
-        }
-      });
+        },
+        { capture: true }
+      );
+
+      if (doc === document) {
+        doc.addEventListener(
+          'click',
+          () => {
+            scheduleUiSync(60);
+            setTimeout(() => refreshTriggerUI(), 260);
+          },
+          { capture: true }
+        );
+      }
 
       const observer = new MutationObserver((mutations) => {
         if (mutations.every(isOurMutation)) return;
         scheduleDirections();
         scheduleBidi();
+        if (doc === document && mutations.some((m) => m.type === 'childList')) {
+          scheduleUiSync(120);
+        }
       });
 
       observer.observe(doc.body, {
@@ -1220,7 +1917,7 @@
         [
           'display:none',
           'position:fixed',
-          'z-index:2147483000',
+          'z-index:2147483600',
           'bottom:34px',
           'left:14px',
           'width:310px',
@@ -1242,6 +1939,12 @@
         { id: PANEL_ID }
       );
 
+      for (const evtName of ['pointerdown', 'mousedown', 'click']) {
+        panel.addEventListener(evtName, (e) => {
+          e.stopPropagation();
+        });
+      }
+
       const closeBtn = h(
         'button',
         'background:none;border:none;color:inherit;cursor:pointer;font-size:15px;opacity:0.7;padding:2px 6px;',
@@ -1261,7 +1964,7 @@
             h(
               'div',
               'font-size:10px;opacity:0.7;',
-              'کلید میانبر: Alt+R'
+              'میانبر: Alt+R (تغییر) • Alt+P (پنل)'
             ),
           ]),
           closeBtn,
@@ -1443,9 +2146,9 @@
           h(
             'a',
             'color:#38bdf8;text-decoration:none;direction:ltr;',
-            'Telegram: @kolandjs1',
+            'GitHub: ArminXYus',
             {
-              href: 'https://t.me/kolandjs1',
+              href: 'https://github.com/ArminXYus/antigravity-persian-rtl',
               target: '_blank',
               rel: 'noopener noreferrer',
             }
@@ -1453,9 +2156,9 @@
           h(
             'a',
             'color:inherit;text-decoration:none;opacity:0.8;',
-            'GitHub',
+            'Releases',
             {
-              href: 'https://github.com/Kolandone/antigravity-persian-rtl',
+              href: 'https://github.com/ArminXYus/antigravity-persian-rtl/releases',
               target: '_blank',
               rel: 'noopener noreferrer',
             }
@@ -1491,13 +2194,312 @@
       uiRefs.bidiCheck.checked = state.smartBidi;
     }
 
+    function isVisibleEl(el) {
+      if (!el || !el.isConnected) return false;
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+        return false;
+      }
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    }
+
+    const SETTINGS_CATEGORY_RE =
+      /^(General|Appearance|Account|Models|Editor|Browser|MCP|Terminal|Shortcuts|Keyboard Shortcuts|Notifications|Privacy|Agent|Rules|Workflows|Audio|Voice|Extensions|Workspace|Preferences|Settings)$/i;
+
+    function isExcludedFromSettingsDetection(el) {
+      return Boolean(
+        el.closest(
+          `#${PANEL_ID}, [data-testid="conversation-view"], [data-testid="chat-message"], .prose, .monaco-editor, .xterm`
+        )
+      );
+    }
+
+    function looksLikeSettingsContainer(el) {
+      if (!isVisibleEl(el) || isExcludedFromSettingsDetection(el)) return false;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 280 || rect.height < 180) return false;
+      if (el.matches('[data-testid*="settings" i], [aria-label*="settings" i]')) return true;
+
+      let categoryHits = 0;
+      const nodes = el.querySelectorAll(
+        'h1, h2, h3, [role="heading"], [role="tab"], nav button, aside button, button'
+      );
+      for (const n of nodes) {
+        const txt = (n.textContent || '').trim();
+        if (!txt || txt.length > 40) continue;
+        if (/^(Settings|Preferences)$/i.test(txt) && n.matches('h1, h2, h3, [role="heading"]')) {
+          return true;
+        }
+        if (SETTINGS_CATEGORY_RE.test(txt)) {
+          categoryHits++;
+          if (categoryHits >= 2) return true;
+        }
+      }
+      return false;
+    }
+
+    function findSettingsContainer() {
+      const dialogs = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')];
+      for (let i = dialogs.length - 1; i >= 0; i--) {
+        if (looksLikeSettingsContainer(dialogs[i])) return dialogs[i];
+      }
+
+      const headings = document.querySelectorAll('h1, h2, [role="heading"]');
+      for (const hd of headings) {
+        if (!isVisibleEl(hd) || isExcludedFromSettingsDetection(hd)) continue;
+        const txt = (hd.textContent || '').trim();
+        if (!/^(Settings|Preferences)$/i.test(txt)) continue;
+        const container =
+          hd.closest('[data-testid*="settings" i], main, section, [class*="settings" i]') ||
+          hd.parentElement?.parentElement;
+        if (container && isVisibleEl(container)) {
+          const r = container.getBoundingClientRect();
+          if (r.width >= 300 && r.height >= 200) return container;
+        }
+      }
+      return null;
+    }
+
+    function findSettingsMountArea(settingsEl) {
+      const navCandidates = settingsEl.querySelectorAll('[role="tablist"], nav, aside');
+      for (const nav of navCandidates) {
+        if (!isVisibleEl(nav)) continue;
+        const r = nav.getBoundingClientRect();
+        const btns = nav.querySelectorAll('button, [role="tab"], a');
+        if (r.width >= 90 && r.width <= 320 && r.height >= 120 && btns.length >= 2) {
+          return { mode: 'sidebar', container: nav };
+        }
+      }
+
+      const divCandidates = settingsEl.querySelectorAll('div');
+      for (const div of divCandidates) {
+        if (!isVisibleEl(div)) continue;
+        const r = div.getBoundingClientRect();
+        if (r.width < 100 || r.width > 300 || r.height < 140) continue;
+        const directBtns = [...div.children].filter(
+          (c) => c.matches('button, [role="tab"]') && isVisibleEl(c)
+        );
+        if (directBtns.length >= 3) {
+          return { mode: 'sidebar', container: div };
+        }
+      }
+
+      let bestScroll = null;
+      let bestArea = 0;
+      for (const el of settingsEl.querySelectorAll('div, section, main')) {
+        if (!isVisibleEl(el)) continue;
+        const st = window.getComputedStyle(el);
+        if (st.overflowY === 'auto' || st.overflowY === 'scroll') {
+          const area = el.clientWidth * el.clientHeight;
+          if (el.clientWidth >= 240 && el.clientHeight >= 150 && area > bestArea) {
+            bestArea = area;
+            bestScroll = el;
+          }
+        }
+      }
+      return { mode: 'content', container: bestScroll || settingsEl };
+    }
+
+    function findSettingsMenu() {
+      const menus = [...document.querySelectorAll('[role="menu"]')];
+      for (let i = menus.length - 1; i >= 0; i--) {
+        const menu = menus[i];
+        if (!isVisibleEl(menu) || isExcludedFromSettingsDetection(menu)) continue;
+        const items = menu.querySelectorAll('[role="menuitem"], button, a');
+        for (const item of items) {
+          if (/settings|preferences|keyboard shortcuts/i.test((item.textContent || '').trim())) {
+            return menu;
+          }
+        }
+      }
+      return null;
+    }
+
+    function positionPanel(panel) {
+      const hasStatusBar = Boolean(document.querySelector('.part.statusbar'));
+      if (hasStatusBar) {
+        if (panel.parentElement !== document.body && document.body) {
+          document.body.appendChild(panel);
+        }
+        panel.style.top = 'auto';
+        panel.style.bottom = '34px';
+        panel.style.left = '14px';
+        panel.style.transform = 'none';
+        return;
+      }
+
+      const openDialog = findSettingsContainer();
+      const targetHost =
+        openDialog && openDialog.matches('[role="dialog"], [aria-modal="true"]')
+          ? openDialog
+          : document.body;
+      if (targetHost && panel.parentElement !== targetHost) {
+        targetHost.appendChild(panel);
+      }
+      panel.style.top = '50%';
+      panel.style.left = '50%';
+      panel.style.bottom = 'auto';
+      panel.style.transform = 'translate(-50%, -50%)';
+    }
+
     function togglePanel() {
       const panel = buildPanel();
       if (panel.style.display === 'block') {
         panel.style.display = 'none';
       } else {
+        positionPanel(panel);
         refreshPanelUI();
         panel.style.display = 'block';
+      }
+    }
+
+    function syncSettingsIntegration() {
+      const settingsEl = findSettingsContainer();
+      let settingsBtn = document.getElementById(SETTINGS_BTN_ID);
+
+      if (settingsEl) {
+        const { mode, container } = findSettingsMountArea(settingsEl);
+        if (!settingsBtn || !settingsEl.contains(settingsBtn)) {
+          if (settingsBtn) settingsBtn.remove();
+          if (mode === 'sidebar') {
+            const statusDot = h(
+              'span',
+              'font-size:10px;padding:1px 6px;border-radius:999px;font-weight:600;',
+              ''
+            );
+            settingsBtn = h(
+              'button',
+              [
+                'display:flex',
+                'align-items:center',
+                'justify-content:space-between',
+                'gap:8px',
+                'width:100%',
+                'margin-top:8px',
+                'padding:7px 10px',
+                'border-radius:8px',
+                'border:1px solid rgba(56,189,248,0.35)',
+                'background:rgba(56,189,248,0.10)',
+                'color:inherit',
+                'font-size:12px',
+                'font-family:"AgPersianFont","Vazirmatn","Segoe UI",sans-serif',
+                'direction:rtl',
+                'cursor:pointer',
+                'box-sizing:border-box',
+              ].join(';'),
+              [h('span', null, '⇄ راست‌چین فارسی'), statusDot],
+              { id: SETTINGS_BTN_ID, type: 'button' }
+            );
+            settingsBtn._statusEl = statusDot;
+          } else {
+            const statusSpan = h('span', 'font-size:11px;opacity:0.8;', '');
+            const openBtn = h(
+              'button',
+              'padding:5px 12px;border-radius:7px;border:1px solid rgba(56,189,248,0.45);background:rgba(2,132,199,0.22);color:inherit;font-size:11px;font-family:inherit;cursor:pointer;',
+              'تنظیمات فارسی',
+              { type: 'button' }
+            );
+            settingsBtn = h(
+              'div',
+              [
+                'display:flex',
+                'align-items:center',
+                'justify-content:space-between',
+                'gap:12px',
+                'margin-top:16px',
+                'padding:12px 14px',
+                'border-radius:10px',
+                'border:1px solid rgba(148,163,184,0.25)',
+                'background:rgba(15,23,42,0.35)',
+                'direction:rtl',
+                'text-align:right',
+                'font-family:"AgPersianFont","Vazirmatn","Segoe UI",sans-serif',
+                'box-sizing:border-box',
+              ].join(';'),
+              [
+                h('div', null, [
+                  h('div', 'font-weight:600;font-size:12px;', '⇄ راست‌چین فارسی (Persian RTL)'),
+                  statusSpan,
+                ]),
+                openBtn,
+              ],
+              { id: SETTINGS_BTN_ID }
+            );
+            settingsBtn._statusEl = statusSpan;
+          }
+
+          settingsBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            togglePanel();
+          });
+          container.appendChild(settingsBtn);
+        }
+
+        if (settingsBtn._statusEl) {
+          if (mode === 'sidebar') {
+            settingsBtn._statusEl.textContent = state.enabled ? 'فعال' : 'خاموش';
+            settingsBtn._statusEl.style.background = state.enabled
+              ? 'rgba(2,132,199,0.25)'
+              : 'rgba(148,163,184,0.2)';
+            settingsBtn._statusEl.style.color = state.enabled ? '#38bdf8' : 'inherit';
+          } else {
+            settingsBtn._statusEl.textContent = state.enabled
+              ? `فعال • فونت: ${state.faFont || 'Vazirmatn'} (Alt+R)`
+              : 'غیرفعال (Alt+R)';
+          }
+        }
+      } else if (settingsBtn) {
+        settingsBtn.remove();
+      }
+
+      const menuEl = findSettingsMenu();
+      let menuBtn = document.getElementById(MENU_ITEM_ID);
+      if (menuEl) {
+        if (!menuBtn || !menuEl.contains(menuBtn)) {
+          if (menuBtn) menuBtn.remove();
+          menuBtn = h(
+            'button',
+            [
+              'display:flex',
+              'align-items:center',
+              'justify-content:space-between',
+              'gap:8px',
+              'width:100%',
+              'padding:6px 10px',
+              'border:none',
+              'border-radius:6px',
+              'background:transparent',
+              'color:inherit',
+              'font-size:12px',
+              'font-family:"AgPersianFont","Vazirmatn","Segoe UI",sans-serif',
+              'direction:rtl',
+              'text-align:right',
+              'cursor:pointer',
+              'box-sizing:border-box',
+            ].join(';'),
+            '',
+            { id: MENU_ITEM_ID, type: 'button', role: 'menuitem' }
+          );
+          menuBtn.addEventListener('mouseenter', () => {
+            menuBtn.style.background = 'rgba(56,189,248,0.14)';
+          });
+          menuBtn.addEventListener('mouseleave', () => {
+            menuBtn.style.background = 'transparent';
+          });
+          menuBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            togglePanel();
+          });
+          menuEl.appendChild(menuBtn);
+        }
+        menuBtn.textContent = state.enabled
+          ? '⇄ تنظیمات راست‌چین فارسی (فعال)'
+          : '⇄ تنظیمات راست‌چین فارسی (خاموش)';
+      } else if (menuBtn) {
+        menuBtn.remove();
       }
     }
 
@@ -1531,57 +2533,24 @@
         return;
       }
 
-      // Desktop standalone / generic window: discreet floating pill
-      if (!btn && document.body) {
-        btn = h(
-          'button',
-          [
-            'position:fixed',
-            'z-index:2147482999',
-            'bottom:8px',
-            'left:10px',
-            'padding:3px 9px',
-            'border-radius:999px',
-            'border:1px solid rgba(148,163,184,0.3)',
-            'background:rgba(15,23,42,0.72)',
-            'color:#e2e8f0',
-            'font-size:11px',
-            'font-family:"AgPersianFont","Vazirmatn","Segoe UI",sans-serif',
-            'cursor:pointer',
-            'opacity:0.55',
-            'transition:opacity 0.15s',
-            'backdrop-filter:blur(6px)',
-          ].join(';'),
-          '',
-          { id: TRIGGER_ID, type: 'button' }
-        );
-        btn.addEventListener('mouseenter', () => {
-          btn.style.opacity = '1';
-        });
-        btn.addEventListener('mouseleave', () => {
-          btn.style.opacity = '0.55';
-        });
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          togglePanel();
-        });
-        document.body.appendChild(btn);
-      }
-
+      // Antigravity Desktop: remove bottom-left floating pill so it never overlaps Settings,
+      // and integrate the trigger inside the Settings UI instead.
       if (btn) {
-        btn.textContent = state.enabled ? '⇄ فارسی' : '⇄ LTR';
-        btn.style.color = state.enabled ? '#38bdf8' : '#cbd5e1';
-        btn.title = 'تنظیمات راست‌چین فارسی (Alt+R)';
+        btn.remove();
       }
+      syncSettingsIntegration();
     }
 
     document.addEventListener('click', (e) => {
       const panel = document.getElementById(PANEL_ID);
       const trigger = document.getElementById(TRIGGER_ID);
+      const settingsBtn = document.getElementById(SETTINGS_BTN_ID);
+      const menuBtn = document.getElementById(MENU_ITEM_ID);
       if (panel && panel.style.display === 'block') {
         if (panel.contains(e.target)) return;
         if (trigger && (trigger === e.target || trigger.contains(e.target))) return;
+        if (settingsBtn && (settingsBtn === e.target || settingsBtn.contains(e.target))) return;
+        if (menuBtn && (menuBtn === e.target || menuBtn.contains(e.target))) return;
         panel.style.display = 'none';
       }
     });

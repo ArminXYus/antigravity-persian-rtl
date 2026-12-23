@@ -149,32 +149,52 @@ func TestDryRunPatchDesktopAsarRealBackup(t *testing.T) {
 		home, _ := os.UserHomeDir()
 		localAppData = filepath.Join(home, "AppData", "Local")
 	}
-	agybak := filepath.Join(localAppData, "Programs", "antigravity", "resources", "app.asar.agybak")
-	if _, err := os.Stat(agybak); err != nil {
-		t.Skip("app.asar.agybak not present; skipping real dry-run")
+	resDir := filepath.Join(localAppData, "Programs", "antigravity", "resources")
+	candidates := []string{
+		filepath.Join(resDir, "app.asar"),
+		filepath.Join(resDir, "app.asar.persian-rtl.orig"),
+		filepath.Join(resDir, "app.asar.agybak"),
+	}
+	var cleanBackup string
+	for _, cand := range candidates {
+		if _, err := os.Stat(cand); err != nil {
+			continue
+		}
+		u, err := readAsarFile(cand, "dist/utils.js")
+		if err == nil && !strings.Contains(string(u), desktopStartMarker) {
+			cleanBackup = cand
+			break
+		}
+	}
+	if cleanBackup == "" {
+		t.Skip("clean app.asar backup not present; skipping real dry-run")
 	}
 
 	tmp := t.TempDir()
 	tmpSrc := filepath.Join(tmp, "app.asar.orig")
 	tmpDst := filepath.Join(tmp, "app.asar")
-	if err := copyFile(agybak, tmpSrc); err != nil {
+	if err := copyFile(cleanBackup, tmpSrc); err != nil {
 		t.Fatal(err)
 	}
 
+	origSt, err := os.Stat(tmpSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
 	origVer, err := verifyAsarIntegrity(tmpSrc)
 	if err != nil {
 		t.Fatalf("verify orig failed: %v", err)
 	}
-	if origVer.UnpackedCount != 377 {
-		t.Fatalf("expected 377 unpacked entries, got %d", origVer.UnpackedCount)
+	if origVer.UnpackedCount == 0 {
+		t.Fatalf("expected unpacked entries > 0")
 	}
 
 	patchVer, err := patchDesktopAsar(tmpSrc, tmpDst, embeddedClientJS, embeddedVazirFont)
 	if err != nil {
 		t.Fatalf("patchDesktopAsar failed: %v", err)
 	}
-	if patchVer.UnpackedCount != 377 {
-		t.Fatalf("expected 377 unpacked entries after patch, got %d", patchVer.UnpackedCount)
+	if patchVer.UnpackedCount != origVer.UnpackedCount {
+		t.Fatalf("expected %d unpacked entries after patch, got %d", origVer.UnpackedCount, patchVer.UnpackedCount)
 	}
 
 	if _, err := verifyAsarIntegrity(tmpDst); err != nil {
@@ -185,8 +205,8 @@ func TestDryRunPatchDesktopAsarRealBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Size() >= int64(7.5*1024*1024) {
-		t.Fatalf("patched ASAR bloated unexpectedly: %d bytes", st.Size())
+	if st.Size() >= origSt.Size()+1024*1024 {
+		t.Fatalf("patched ASAR bloated unexpectedly: orig=%d patched=%d", origSt.Size(), st.Size())
 	}
 
 	utilsBytes, err := readAsarFile(tmpDst, "dist/utils.js")

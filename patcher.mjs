@@ -14,6 +14,24 @@ import { patchAsar, readAsarFile, readAsarHeader, verifyAsarIntegrity } from './
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const USE_COLOR =
+  process.env.NO_COLOR === undefined &&
+  process.env.FORCE_COLOR !== '0' &&
+  (Boolean(process.stdout.isTTY) || process.env.FORCE_COLOR === '1');
+
+const ansi = (code, text) => (USE_COLOR ? `\x1b[${code}m${text}\x1b[0m` : String(text));
+const c = {
+  bold: (t) => ansi('1', t),
+  dim: (t) => ansi('2', t),
+  red: (t) => ansi('91', t),
+  green: (t) => ansi('92', t),
+  yellow: (t) => ansi('93', t),
+  blue: (t) => ansi('94', t),
+  magenta: (t) => ansi('95', t),
+  cyan: (t) => ansi('96', t),
+  white: (t) => ansi('97', t),
+};
+
 const DESKTOP_START_MARKER = '/* === AG_PERSIAN_RTL_START === */';
 const DESKTOP_END_MARKER = '/* === AG_PERSIAN_RTL_END === */';
 const IDE_IMPORT_LINE = "import './ag-persian-rtl-main.js';";
@@ -177,7 +195,7 @@ function buildDesktopUtilsHook() {
       const __agCfgFile = __agPath.join(__agOs.homedir(), '.ag-persian-rtl.json');
       const __agSafeFontRe = /^[\\p{L}\\p{N} ._-]{1,64}$/u;
       const __agReadCfg = () => {
-        const cfg = { enabled: true, mode: 'full', smartBidi: true, faFont: '', fontSize: '', lineHeight: '1.7' };
+        const cfg = { enabled: true, mode: 'full', smartBidi: true, faFont: 'Vazirmatn', fontSize: '', lineHeight: '1.7' };
         try {
           if (__agFs.existsSync(__agCfgFile)) {
             const raw = JSON.parse(__agFs.readFileSync(__agCfgFile, 'utf8'));
@@ -267,7 +285,7 @@ function readConfig() {
     enabled: true,
     mode: 'full',
     smartBidi: true,
-    faFont: '',
+    faFont: 'Vazirmatn',
     fontSize: '',
     lineHeight: '1.7',
   };
@@ -356,10 +374,17 @@ export function patchDesktopAsar(srcAsar, destAsar, { clientJsBuffer, fontBuffer
     throw new Error('Source ASAR already contains AG_PERSIAN_RTL hook.');
   }
 
-  const anchor = 'void win.loadURL(url);';
-  const anchorIdx = utilsRaw.indexOf(anchor);
+  const anchors = [
+    'void win.loadURL(url);',
+    'void loadHubWindowUrl(win, url, { skipBootstrapMint });',
+  ];
+  let anchorIdx = -1;
+  for (const anchor of anchors) {
+    anchorIdx = utilsRaw.indexOf(anchor);
+    if (anchorIdx !== -1) break;
+  }
   if (anchorIdx === -1) {
-    throw new Error(`Could not locate "${anchor}" inside dist/utils.js`);
+    throw new Error(`Could not locate window loadURL anchor inside dist/utils.js`);
   }
 
   const patchedUtils =
@@ -442,7 +467,7 @@ function ensureHtmlFontSrcData(htmlPath) {
 
 function installDesktop(paths, fontBuffer) {
   if (!fs.existsSync(paths.desktopAsar)) {
-    console.log('[SKIP] Antigravity Desktop was not found on this machine.');
+    console.log(`${c.yellow('[SKIP]')} Antigravity Desktop was not found on this machine.`);
     return;
   }
   if (isProcessRunning('Antigravity.exe')) {
@@ -460,14 +485,14 @@ function installDesktop(paths, fontBuffer) {
 
   const finalSizeMb = (fs.statSync(paths.desktopAsar).size / (1024 * 1024)).toFixed(2);
   console.log(
-    `[OK] Antigravity Desktop patched (size: ${finalSizeMb} MB | unpacked entries preserved: ${result.unpackedCount}).`
+    `${c.green('[OK]')} ${c.bold('Antigravity Desktop patched')} ${c.dim(`(size: ${finalSizeMb} MB | unpacked preserved: ${result.unpackedCount})`)}`
   );
 }
 
 function installIde(paths, fontBuffer) {
   const mainJsPath = path.join(paths.ideOutDir, 'main.js');
   if (!fs.existsSync(mainJsPath)) {
-    console.log('[SKIP] Antigravity IDE was not found on this machine.');
+    console.log(`${c.yellow('[SKIP]')} Antigravity IDE was not found on this machine.`);
     return;
   }
   if (isProcessRunning('Antigravity IDE.exe')) {
@@ -507,7 +532,7 @@ function installIde(paths, fontBuffer) {
     ensureHtmlFontSrcData(path.join(workbenchDir, htmlName));
   }
 
-  console.log('[OK] Antigravity IDE patched (legacy patch cleaned up).');
+  console.log(`${c.green('[OK]')} ${c.bold('Antigravity IDE patched')} ${c.dim('(legacy patch cleaned up)')}.`);
 }
 
 function uninstallDesktop(paths) {
@@ -522,9 +547,9 @@ function uninstallDesktop(paths) {
   if (fs.existsSync(origBackup)) {
     verifyAsarIntegrity(origBackup);
     fs.copyFileSync(origBackup, paths.desktopAsar);
-    console.log('[OK] Antigravity Desktop restored to original backup.');
+    console.log(`${c.green('[OK]')} Antigravity Desktop restored to original backup.`);
   } else {
-    console.log('[!] Original backup app.asar.persian-rtl.orig was not found for Desktop.');
+    console.log(`${c.yellow('[!]')} Original backup app.asar.persian-rtl.orig was not found for Desktop.`);
   }
 }
 
@@ -560,36 +585,49 @@ function uninstallIde(paths) {
     }
   }
 
-  console.log('[OK] Antigravity IDE restored to original state.');
+  console.log(`${c.green('[OK]')} Antigravity IDE restored to original state.`);
 }
 
 function printStatus(paths) {
   const desktop = inspectDesktopAsar(paths.desktopAsar);
   const ide = inspectIdeOut(paths.ideOutDir, paths.ideAppDir);
 
-  console.log('=== Antigravity Persian RTL (@kolandjs1) ===');
+  console.log('');
+  console.log(c.cyan('╔══════════════════════════════════════════════════════╗'));
+  console.log(
+    c.cyan('║') +
+      c.bold(c.white('   Antigravity Persian RTL + Vazirmatn ')) +
+      c.magenta('(ArminXYus)') +
+      c.cyan('    ║')
+  );
+  console.log(c.cyan('╚══════════════════════════════════════════════════════╝'));
+
   if (!desktop.exists) {
-    console.log('1) Antigravity Desktop: Not found');
+    console.log(`${c.cyan('1)')} ${c.bold('Antigravity Desktop:')} ${c.dim('Not found')}`);
   } else {
     const tags = [];
-    if (desktop.hasOurs) tags.push('Installed (Antigravity Persian RTL)');
-    if (desktop.hasPersianGravity) tags.push('Legacy patch: Persian Gravity');
-    if (desktop.hasOldMmnaderi) tags.push('Legacy patch: mmnaderi/antigravity-rtl');
-    if (desktop.isClean) tags.push('Clean (unpatched)');
+    if (desktop.hasOurs) tags.push(c.green('● Installed (Antigravity Persian RTL)'));
+    if (desktop.hasPersianGravity) tags.push(c.red('▲ Legacy patch: Persian Gravity'));
+    if (desktop.hasOldMmnaderi) tags.push(c.red('▲ Legacy patch: mmnaderi/antigravity-rtl'));
+    if (desktop.isClean) tags.push(c.yellow('○ Clean (unpatched)'));
     const sizeMb = (desktop.size / (1024 * 1024)).toFixed(2);
-    console.log(`1) Antigravity Desktop v${desktop.version} (${sizeMb} MB): ${tags.join(' + ')}`);
-    console.log(`   Path: ${paths.desktopAsar}`);
+    console.log(
+      `${c.cyan('1)')} ${c.bold('Antigravity Desktop')} ${c.blue(`v${desktop.version}`)} ${c.dim(`(${sizeMb} MB)`)}: ${tags.join(' + ')}`
+    );
+    console.log(`   ${c.dim(`Path: ${paths.desktopAsar}`)}`);
   }
 
   if (!ide.exists) {
-    console.log('2) Antigravity IDE: Not found');
+    console.log(`${c.cyan('2)')} ${c.bold('Antigravity IDE:')} ${c.dim('Not found')}`);
   } else {
     const tags = [];
-    if (ide.hasOurs) tags.push('Installed (Antigravity Persian RTL)');
-    if (ide.hasOldMmnaderi) tags.push('Legacy patch: mmnaderi/antigravity-rtl');
-    if (!ide.hasOurs && !ide.hasOldMmnaderi) tags.push('Clean (unpatched)');
-    console.log(`2) Antigravity IDE v${ide.version}: ${tags.join(' + ')}`);
-    console.log(`   Path: ${paths.ideOutDir}`);
+    if (ide.hasOurs) tags.push(c.green('● Installed (Antigravity Persian RTL)'));
+    if (ide.hasOldMmnaderi) tags.push(c.red('▲ Legacy patch: mmnaderi/antigravity-rtl'));
+    if (!ide.hasOurs && !ide.hasOldMmnaderi) tags.push(c.yellow('○ Clean (unpatched)'));
+    console.log(
+      `${c.cyan('2)')} ${c.bold('Antigravity IDE')} ${c.blue(`v${ide.version}`)}: ${tags.join(' + ')}`
+    );
+    console.log(`   ${c.dim(`Path: ${paths.ideOutDir}`)}`);
   }
 }
 
@@ -602,19 +640,19 @@ async function runInteractiveMenu(paths) {
       desktopRunning ? 'Antigravity Desktop' : '',
       ideRunning ? 'Antigravity IDE' : '',
     ].filter(Boolean);
-    console.log(`Running: ${active.join(' / ')}`);
+    console.log(`${c.yellow('Running:')} ${c.bold(c.yellow(active.join(' / ')))}`);
   } else {
-    console.log('Running: None (all apps closed)');
+    console.log(`${c.green('Running:')} ${c.dim('None (all apps closed)')}`);
   }
 
   console.log('');
-  console.log('[1] Install / Update Persian RTL');
-  console.log('[2] Uninstall & Restore Original');
-  console.log('[3] Exit');
+  console.log(`  ${c.green('[1]')} ${c.bold('Install / Update Persian RTL')}`);
+  console.log(`  ${c.yellow('[2]')} ${c.bold('Uninstall & Restore Original')}`);
+  console.log(`  ${c.dim('[3] Exit')}`);
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const choice = (await rl.question('\nSelect an option (1/2/3): ')).trim();
+    const choice = (await rl.question(`\n${c.cyan('Select an option (1/2/3):')} `)).trim();
     if (choice !== '1' && choice !== '2') return;
 
     const deskNow = isProcessRunning('Antigravity.exe');
@@ -624,13 +662,13 @@ async function runInteractiveMenu(paths) {
     if (deskNow || ideNow) {
       const ans = (
         await rl.question(
-          'App is currently running (possibly in System Tray). Close it automatically and continue? (y/n): '
+          `${c.yellow('App is currently running (possibly in System Tray). Close it automatically and continue? (y/n):')} `
         )
       )
         .trim()
         .toLowerCase();
       if (ans !== 'y' && ans !== 'yes') {
-        console.log('Cancelled. Please close Antigravity completely and try again.');
+        console.log(c.yellow('Cancelled. Please close Antigravity completely and try again.'));
         return;
       }
       if (deskNow) {
@@ -655,13 +693,13 @@ async function runInteractiveMenu(paths) {
 
     if (closedDesktop) {
       const launchAns = (
-        await rl.question('Relaunch Antigravity Desktop now? (y/n): ')
+        await rl.question(`${c.cyan('Relaunch Antigravity Desktop now? (y/n):')} `)
       )
         .trim()
         .toLowerCase();
       if (launchAns === 'y' || launchAns === 'yes') {
         if (relaunchDesktop(paths)) {
-          console.log('[OK] Antigravity Desktop relaunched.');
+          console.log(`${c.green('[OK]')} Antigravity Desktop relaunched.`);
         }
       }
     }
@@ -714,7 +752,7 @@ async function main() {
       return;
     }
   } catch (err) {
-    console.error(`[ERROR] ${err.message}`);
+    console.error(`${c.red('[ERROR]')} ${err.message}`);
     process.exitCode = 1;
   }
 }

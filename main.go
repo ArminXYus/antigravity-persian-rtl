@@ -28,6 +28,25 @@ var embeddedClientJS []byte
 //go:embed assets/Vazirmatn-Variable.woff2
 var embeddedVazirFont []byte
 
+var useColor = false
+
+func ansi(code, text string) string {
+	if !useColor {
+		return text
+	}
+	return "\x1b[" + code + "m" + text + "\x1b[0m"
+}
+
+func cBold(s string) string    { return ansi("1", s) }
+func cDim(s string) string     { return ansi("2", s) }
+func cRed(s string) string     { return ansi("91", s) }
+func cGreen(s string) string   { return ansi("92", s) }
+func cYellow(s string) string  { return ansi("93", s) }
+func cBlue(s string) string    { return ansi("94", s) }
+func cMagenta(s string) string { return ansi("95", s) }
+func cCyan(s string) string    { return ansi("96", s) }
+func cWhite(s string) string   { return ansi("97", s) }
+
 const (
 	asarBlockSize      = 4 * 1024 * 1024
 	desktopStartMarker = "/* === AG_PERSIAN_RTL_START === */"
@@ -799,7 +818,7 @@ func buildDesktopUtilsHook() string {
       const __agCfgFile = __agPath.join(__agOs.homedir(), '.ag-persian-rtl.json');
       const __agSafeFontRe = /^[\p{L}\p{N} ._-]{1,64}$/u;
       const __agReadCfg = () => {
-        const cfg = { enabled: true, mode: 'full', smartBidi: true, faFont: '', fontSize: '', lineHeight: '1.7' };
+        const cfg = { enabled: true, mode: 'full', smartBidi: true, faFont: 'Vazirmatn', fontSize: '', lineHeight: '1.7' };
         try {
           if (__agFs.existsSync(__agCfgFile)) {
             const raw = JSON.parse(__agFs.readFileSync(__agCfgFile, 'utf8'));
@@ -889,7 +908,7 @@ function readConfig() {
     enabled: true,
     mode: 'full',
     smartBidi: true,
-    faFont: '',
+    faFont: 'Vazirmatn',
     fontSize: '',
     lineHeight: '1.7',
   };
@@ -978,10 +997,19 @@ func patchDesktopAsar(srcAsar, destAsar string, clientJS, fontBytes []byte) (*As
 		return nil, errors.New("source ASAR already contains AG_PERSIAN_RTL hook")
 	}
 
-	const anchor = "void win.loadURL(url);"
-	anchorIdx := strings.Index(utilsRaw, anchor)
+	anchors := []string{
+		"void win.loadURL(url);",
+		"void loadHubWindowUrl(win, url, { skipBootstrapMint });",
+	}
+	anchorIdx := -1
+	for _, anchor := range anchors {
+		if idx := strings.Index(utilsRaw, anchor); idx != -1 {
+			anchorIdx = idx
+			break
+		}
+	}
 	if anchorIdx == -1 {
-		return nil, fmt.Errorf("could not locate %q inside dist/utils.js", anchor)
+		return nil, errors.New("could not locate window loadURL anchor inside dist/utils.js")
 	}
 
 	patchedUtils := utilsRaw[:anchorIdx] + buildDesktopUtilsHook() + "\n    " + utilsRaw[anchorIdx:]
@@ -1072,7 +1100,7 @@ func ensureHtmlFontSrcData(htmlPath string) error {
 
 func installDesktop(paths AppPaths) error {
 	if !fileExists(paths.DesktopAsar) {
-		fmt.Println("[SKIP] Antigravity Desktop was not found on this machine.")
+		fmt.Printf("%s Antigravity Desktop was not found on this machine.\n", cYellow("[SKIP]"))
 		return nil
 	}
 	if isProcessRunning("Antigravity.exe") {
@@ -1088,14 +1116,18 @@ func installDesktop(paths AppPaths) error {
 	}
 	st, _ := os.Stat(paths.DesktopAsar)
 	sizeMB := float64(st.Size()) / (1024.0 * 1024.0)
-	fmt.Printf("[OK] Antigravity Desktop patched (size: %.2f MB | unpacked entries preserved: %d).\n", sizeMB, res.UnpackedCount)
+	fmt.Printf("%s %s %s\n",
+		cGreen("[OK]"),
+		cBold("Antigravity Desktop patched"),
+		cDim(fmt.Sprintf("(size: %.2f MB | unpacked entries preserved: %d)", sizeMB, res.UnpackedCount)),
+	)
 	return nil
 }
 
 func installIde(paths AppPaths) error {
 	mainJsPath := filepath.Join(paths.IdeOutDir, "main.js")
 	if !fileExists(mainJsPath) {
-		fmt.Println("[SKIP] Antigravity IDE was not found on this machine.")
+		fmt.Printf("%s Antigravity IDE was not found on this machine.\n", cYellow("[SKIP]"))
 		return nil
 	}
 	if isProcessRunning("Antigravity IDE.exe") {
@@ -1144,7 +1176,7 @@ func installIde(paths AppPaths) error {
 		}
 	}
 
-	fmt.Println("[OK] Antigravity IDE patched (legacy patch cleaned up).")
+	fmt.Printf("%s %s %s\n", cGreen("[OK]"), cBold("Antigravity IDE patched"), cDim("(legacy patch cleaned up)."))
 	return nil
 }
 
@@ -1163,9 +1195,9 @@ func uninstallDesktop(paths AppPaths) error {
 		if err := copyFile(origBackup, paths.DesktopAsar); err != nil {
 			return err
 		}
-		fmt.Println("[OK] Antigravity Desktop restored to original backup.")
+		fmt.Printf("%s Antigravity Desktop restored to original backup.\n", cGreen("[OK]"))
 	} else {
-		fmt.Println("[!] Original backup app.asar.persian-rtl.orig was not found for Desktop.")
+		fmt.Printf("%s Original backup app.asar.persian-rtl.orig was not found for Desktop.\n", cYellow("[!]"))
 	}
 	return nil
 }
@@ -1206,7 +1238,7 @@ func uninstallIde(paths AppPaths) error {
 		}
 	}
 
-	fmt.Println("[OK] Antigravity IDE restored to original state.")
+	fmt.Printf("%s Antigravity IDE restored to original state.\n", cGreen("[OK]"))
 	return nil
 }
 
@@ -1214,46 +1246,60 @@ func printStatus(paths AppPaths) {
 	desktop := inspectDesktopAsar(paths.DesktopAsar)
 	ide := inspectIdeOut(paths.IdeOutDir, paths.IdeAppDir)
 
-	fmt.Println("=== Antigravity Persian RTL Installer (@kolandjs1) ===")
-	fmt.Println("GitHub: https://github.com/Kolandone/antigravity-persian-rtl")
+	fmt.Println("")
+	fmt.Println(cCyan("╔══════════════════════════════════════════════════════╗"))
+	fmt.Println(cCyan("║") + cBold(cWhite("   Antigravity Persian RTL + Vazirmatn ")) + cMagenta("(ArminXYus)") + cCyan("    ║"))
+	fmt.Println(cCyan("╚══════════════════════════════════════════════════════╝"))
+	fmt.Println(cDim("GitHub: https://github.com/ArminXYus/antigravity-persian-rtl"))
 	fmt.Println("")
 
 	if !desktop.Exists {
-		fmt.Println("1) Antigravity Desktop: Not found")
+		fmt.Printf("%s %s %s\n", cCyan("1)"), cBold("Antigravity Desktop:"), cDim("Not found"))
 	} else {
 		var tags []string
 		if desktop.HasOurs {
-			tags = append(tags, "Installed (Antigravity Persian RTL)")
+			tags = append(tags, cGreen("● Installed (Antigravity Persian RTL)"))
 		}
 		if desktop.HasPersianGravity {
-			tags = append(tags, "Legacy patch: Persian Gravity")
+			tags = append(tags, cRed("▲ Legacy patch: Persian Gravity"))
 		}
 		if desktop.HasOldMmnaderi {
-			tags = append(tags, "Legacy patch: mmnaderi/antigravity-rtl")
+			tags = append(tags, cRed("▲ Legacy patch: mmnaderi/antigravity-rtl"))
 		}
 		if desktop.IsClean {
-			tags = append(tags, "Clean (unpatched)")
+			tags = append(tags, cYellow("○ Clean (unpatched)"))
 		}
 		sizeMB := float64(desktop.Size) / (1024.0 * 1024.0)
-		fmt.Printf("1) Antigravity Desktop v%s (%.2f MB): %s\n", desktop.Version, sizeMB, strings.Join(tags, " + "))
-		fmt.Printf("   Path: %s\n", paths.DesktopAsar)
+		fmt.Printf("%s %s %s %s: %s\n",
+			cCyan("1)"),
+			cBold("Antigravity Desktop"),
+			cBlue("v"+desktop.Version),
+			cDim(fmt.Sprintf("(%.2f MB)", sizeMB)),
+			strings.Join(tags, " + "),
+		)
+		fmt.Printf("   %s\n", cDim("Path: "+paths.DesktopAsar))
 	}
 
 	if !ide.Exists {
-		fmt.Println("2) Antigravity IDE: Not found")
+		fmt.Printf("%s %s %s\n", cCyan("2)"), cBold("Antigravity IDE:"), cDim("Not found"))
 	} else {
 		var tags []string
 		if ide.HasOurs {
-			tags = append(tags, "Installed (Antigravity Persian RTL)")
+			tags = append(tags, cGreen("● Installed (Antigravity Persian RTL)"))
 		}
 		if ide.HasOldMmnaderi {
-			tags = append(tags, "Legacy patch: mmnaderi/antigravity-rtl")
+			tags = append(tags, cRed("▲ Legacy patch: mmnaderi/antigravity-rtl"))
 		}
 		if !ide.HasOurs && !ide.HasOldMmnaderi {
-			tags = append(tags, "Clean (unpatched)")
+			tags = append(tags, cYellow("○ Clean (unpatched)"))
 		}
-		fmt.Printf("2) Antigravity IDE v%s: %s\n", ide.Version, strings.Join(tags, " + "))
-		fmt.Printf("   Path: %s\n", paths.IdeOutDir)
+		fmt.Printf("%s %s %s: %s\n",
+			cCyan("2)"),
+			cBold("Antigravity IDE"),
+			cBlue("v"+ide.Version),
+			strings.Join(tags, " + "),
+		)
+		fmt.Printf("   %s\n", cDim("Path: "+paths.IdeOutDir))
 	}
 }
 
@@ -1265,7 +1311,7 @@ func readLine(r *bufio.Reader) string {
 func runInteractiveMenu(paths AppPaths) error {
 	reader := bufio.NewReader(os.Stdin)
 	defer func() {
-		fmt.Print("\nPress Enter to exit...")
+		fmt.Print(cDim("\nPress Enter to exit..."))
 		_, _ = reader.ReadString('\n')
 	}()
 
@@ -1280,16 +1326,16 @@ func runInteractiveMenu(paths AppPaths) error {
 		if ideRunning {
 			active = append(active, "Antigravity IDE")
 		}
-		fmt.Printf("Running: %s\n", strings.Join(active, " / "))
+		fmt.Printf("%s %s\n", cYellow("Running:"), cBold(cYellow(strings.Join(active, " / "))))
 	} else {
-		fmt.Println("Running: None (all apps closed)")
+		fmt.Printf("%s %s\n", cGreen("Running:"), cDim("None (all apps closed)"))
 	}
 
 	fmt.Println("")
-	fmt.Println("[1] Install / Update Persian RTL")
-	fmt.Println("[2] Uninstall & Restore Original")
-	fmt.Println("[3] Exit")
-	fmt.Print("\nSelect an option (1/2/3): ")
+	fmt.Printf("  %s %s\n", cGreen("[1]"), cBold("Install / Update Persian RTL"))
+	fmt.Printf("  %s %s\n", cYellow("[2]"), cBold("Uninstall & Restore Original"))
+	fmt.Printf("  %s\n", cDim("[3] Exit"))
+	fmt.Printf("\n%s ", cCyan("Select an option (1/2/3):"))
 
 	choice := readLine(reader)
 	if choice != "1" && choice != "2" {
@@ -1301,10 +1347,10 @@ func runInteractiveMenu(paths AppPaths) error {
 	closedDesktop := false
 
 	if deskNow || ideNow {
-		fmt.Print("App is currently running (possibly in System Tray). Close it automatically and continue? (y/n): ")
+		fmt.Printf("%s ", cYellow("App is currently running (possibly in System Tray). Close it automatically and continue? (y/n):"))
 		ans := strings.ToLower(readLine(reader))
 		if ans != "y" && ans != "yes" {
-			fmt.Println("Cancelled. Please close Antigravity completely and try again.")
+			fmt.Println(cYellow("Cancelled. Please close Antigravity completely and try again."))
 			return nil
 		}
 		if deskNow {
@@ -1337,11 +1383,11 @@ func runInteractiveMenu(paths AppPaths) error {
 	}
 
 	if closedDesktop {
-		fmt.Print("Relaunch Antigravity Desktop now? (y/n): ")
+		fmt.Printf("%s ", cCyan("Relaunch Antigravity Desktop now? (y/n):"))
 		ans := strings.ToLower(readLine(reader))
 		if ans == "y" || ans == "yes" {
 			if relaunchDesktop(paths) {
-				fmt.Println("[OK] Antigravity Desktop relaunched.")
+				fmt.Printf("%s Antigravity Desktop relaunched.\n", cGreen("[OK]"))
 			}
 		}
 	}
@@ -1367,6 +1413,7 @@ func parseCLIArgs(args []string) (command, target string) {
 }
 
 func main() {
+	useColor = enableVirtualTerminal()
 	command, target := parseCLIArgs(os.Args[1:])
 	paths := getDefaultPaths()
 
@@ -1393,7 +1440,7 @@ func main() {
 	}
 
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "[ERROR] %v\n", err)
+		fmt.Fprintf(os.Stderr, "%s %v\n", cRed("[ERROR]"), err)
 		os.Exit(1)
 	}
 }

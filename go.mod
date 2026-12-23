@@ -1,3 +1,3 @@
-module github.com/Kolandone/antigravity-persian-rtl
+module github.com/ArminXYus/antigravity-persian-rtl
 
 go 1.24

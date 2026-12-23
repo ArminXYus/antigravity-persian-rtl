@@ -1,13 +1,38 @@
 {
   "name": "antigravity-persian-rtl",
-  "version": "1.0.0",
-  "description": "Complete Persian RTL & Smart Bidirectional (Bidi) Engine for Antigravity Desktop and Antigravity IDE",
-  "license": "MIT",
-  "author": "KOLAND (@kolandjs1)",
-  "homepage": "https://github.com/Kolandone/antigravity-persian-rtl",
+  "version": "1.1.0",
+  "type": "module",
+  "description": "Complete Persian & Farsi RTL, Vazirmatn font, and Smart Bidirectional (Bidi) engine for Google Antigravity Desktop and Antigravity IDE.",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Armin Yousefi (@ArminXYus)",
+  "keywords": [
+    "antigravity",
+    "antigravity-rtl",
+    "antigravity-persian-rtl",
+    "google-antigravity",
+    "antigravity-desktop",
+    "antigravity-ide",
+    "persian",
+    "farsi",
+    "arabic",
+    "rtl",
+    "bidi",
+    "bidirectional",
+    "vazirmatn",
+    "persian-font",
+    "electron",
+    "asar",
+    "windows",
+    "ai-ide",
+    "mitnc"
+  ],
+  "homepage": "https://github.com/ArminXYus/antigravity-persian-rtl",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Kolandone/antigravity-persian-rtl.git"
+    "url": "https://github.com/ArminXYus/antigravity-persian-rtl.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ArminXYus/antigravity-persian-rtl/issues"
   },
   "engines": {
     "node": ">=18.0.0"

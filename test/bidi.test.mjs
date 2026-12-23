@@ -34,6 +34,7 @@ test('detectBlockDir: full vs smart modes and mixed starters', () => {
   assert.equal(detectBlockDir('Thinking in English...', { mode: 'full', inChatContainer: true, isThinking: true }), 'ltr');
   assert.equal(detectBlockDir('در حال فکر کردن...', { mode: 'full', inChatContainer: true, isThinking: true }), 'rtl');
   assert.equal(detectBlockDir('1234', { mode: 'smart', inPersianContext: true }), 'rtl');
+  assert.equal(detectBlockDir('NOTE', { mode: 'smart', inPersianContext: true, isAlertTitle: true }), 'rtl');
   assert.equal(detectBlockDir('', { mode: 'full', inChatContainer: true }), 'rtl');
 });
 
@@ -116,6 +117,10 @@ test('buildCss: enforces safe ZWNJ font range, inline code isolate, Lexical stab
   assert.doesNotMatch(css, /unicode-bidi:\s*plaintext/);
   assert.match(css, /:not\(pre\)\s*>\s*code[\s\S]*?unicode-bidi:\s*isolate\s*!important/);
   assert.match(css, /\[data-lexical-text="true"\]\s*\{\s*unicode-bidi:\s*normal\s*!important/);
+  assert.match(css, /\[data-ag-fa="1"\][\s\S]*?var\(--ag-orig-font,/);
+  assert.match(css, /\[data-ag-table-wrap="1"\][\s\S]*?overflow-x:\s*auto\s*!important/);
+  assert.match(css, /\.md-table-host[\s\S]*?transform:\s*none\s*!important/);
+  assert.match(css, /\.katex-display[\s\S]*?overflow-x:\s*auto\s*!important/);
   assert.equal(buildCss({ enabled: false }, ''), '');
 });
 
@@ -206,10 +211,23 @@ test('lib/asar.js: synthetic round-trip with nested dirs, unpacked, symlinks, un
   }
 });
 
-test('dry-run patchDesktopAsar against clean app.asar.agybak copy in temp dir', () => {
+test('dry-run patchDesktopAsar against clean backup copy in temp dir', () => {
   const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-  const agybakPath = path.join(localAppData, 'Programs', 'antigravity', 'resources', 'app.asar.agybak');
-  if (!fs.existsSync(agybakPath)) {
+  const resDir = path.join(localAppData, 'Programs', 'antigravity', 'resources');
+  const candidates = [
+    path.join(resDir, 'app.asar'),
+    path.join(resDir, 'app.asar.persian-rtl.orig'),
+    path.join(resDir, 'app.asar.agybak'),
+  ];
+  const cleanBackup = candidates.find((p) => {
+    if (!fs.existsSync(p)) return false;
+    try {
+      return !readAsarFile(p, 'dist/utils.js').toString('utf8').includes('AG_PERSIAN_RTL_START');
+    } catch (_) {
+      return false;
+    }
+  });
+  if (!cleanBackup) {
     return;
   }
 
@@ -217,23 +235,27 @@ test('dry-run patchDesktopAsar against clean app.asar.agybak copy in temp dir', 
   try {
     const tmpSrc = path.join(tmpDir, 'app.asar.orig');
     const tmpDst = path.join(tmpDir, 'app.asar');
-    fs.copyFileSync(agybakPath, tmpSrc);
+    fs.copyFileSync(cleanBackup, tmpSrc);
 
+    const origSize = fs.statSync(tmpSrc).size;
     const origVerify = verifyAsarIntegrity(tmpSrc);
     assert.equal(origVerify.ok, true);
-    assert.equal(origVerify.unpackedCount, 377);
+    assert.ok(origVerify.unpackedCount > 0);
 
     const clientBuf = fs.readFileSync(path.join(__dirname, '..', 'engine', 'rtl-core.js'));
     const patchResult = patchDesktopAsar(tmpSrc, tmpDst, { clientJsBuffer: clientBuf });
 
     assert.equal(patchResult.ok, true);
-    assert.equal(patchResult.unpackedCount, 377);
+    assert.equal(patchResult.unpackedCount, origVerify.unpackedCount);
 
     const patchedVerify = verifyAsarIntegrity(tmpDst);
     assert.equal(patchedVerify.ok, true);
 
     const patchedSize = fs.statSync(tmpDst).size;
-    assert.ok(patchedSize < 7.5 * 1024 * 1024, `Patched ASAR should stay ~6.5MB, got ${patchedSize}`);
+    assert.ok(
+      patchedSize < origSize + 1024 * 1024,
+      `Patched ASAR should stay close to original size (${origSize}), got ${patchedSize}`
+    );
 
     const patchedUtils = readAsarFile(tmpDst, 'dist/utils.js').toString('utf8');
     const patchedClient = readAsarFile(tmpDst, 'dist/ag-persian-rtl-client.js').toString('utf8');
